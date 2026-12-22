@@ -38,12 +38,13 @@ class MeetingService(
     @Transactional
     fun createMeeting(userId: Long, request: MeetingCreateRequest): MeetingCreateResponse {
         lockActiveUser(userId)
+        val inviteCode = generateInviteCode()
         val meeting = try {
             meetingRepository.saveAndFlush(
                 Meeting(
                     name = requireNotNull(request.name) { "모임명은 필수입니다." },
                     description = request.description,
-                    inviteCode = generateInviteCode()
+                    inviteCode = inviteCode
                 )
             )
         } catch (ex: DataIntegrityViolationException) {
@@ -55,14 +56,14 @@ class MeetingService(
         }
         val meetingId = checkNotNull(meeting.id) { "모임 식별자가 생성되지 않았습니다." }
 
-        // 모임 생성자를 관리자(ADMIN)로 등록
-        memberRepository.save(Member(meetingId = meetingId, userId = userId, role = MemberRole.ADMIN))
+        // 모임 생성자를 메인 관리자(OWNER)로 등록
+        memberRepository.save(Member(meetingId = meetingId, userId = userId, role = MemberRole.OWNER))
 
         return MeetingCreateResponse(
             meetingId = meetingId,
             name = meeting.name,
-            inviteCode = meeting.inviteCode,
-            myRole = MemberRole.ADMIN
+            inviteCode = inviteCode,
+            myRole = MemberRole.OWNER
         )
     }
 
@@ -139,10 +140,11 @@ class MeetingService(
         )
     }
 
+    // 모임 → 요청자 순서로 잠근 뒤 확인 (정기 회비 청구와 같은 잠금 순서, 메인 관리자 넘기기와 동시에 들어오면 순서대로 처리)
     @Transactional
     fun updateMeeting(meetingId: Long, userId: Long, request: MeetingUpdateRequest): MeetingUpdateResponse {
-        memberService.validateAdmin(meetingId, userId)
-        val meeting = findActiveMeeting(meetingId)
+        val meeting = findActiveMeetingForUpdate(meetingId)
+        memberService.validateOwnerForUpdate(meetingId, userId)
 
         // name의 Optional.empty(null 전송)는 DTO 검증에서 400 처리
         meeting.update(name = request.name?.getOrNull(), description = request.description)
@@ -154,10 +156,11 @@ class MeetingService(
         )
     }
 
+    // 수정과 같은 잠금 순서 (모임 → 요청자)
     @Transactional
     fun deleteMeeting(meetingId: Long, userId: Long): MeetingDeleteResponse {
-        memberService.validateAdmin(meetingId, userId)
-        val meeting = findActiveMeeting(meetingId)
+        val meeting = findActiveMeetingForUpdate(meetingId)
+        memberService.validateOwnerForUpdate(meetingId, userId)
 
         meeting.end()
 
@@ -172,6 +175,38 @@ class MeetingService(
         return MeetingInviteCodeResponse(inviteCode = meeting.inviteCode)
     }
 
+    // 초대코드 재발급(13-1): 모임 수정·삭제와 같은 잠금 순서(모임 → 요청자)로 차례대로 처리, 잠근 뒤 모임이 삭제됐으면 404
+    @Transactional
+    fun reissueInviteCode(meetingId: Long, userId: Long): MeetingInviteCodeResponse {
+        val meeting = findActiveMeetingForUpdate(meetingId)
+        memberService.validateAdminForUpdate(meetingId, userId)
+
+        val inviteCode = generateInviteCode()
+        meeting.reissueInviteCode(inviteCode)
+        try {
+            meetingRepository.saveAndFlush(meeting)
+        } catch (ex: DataIntegrityViolationException) {
+            // 모임 생성과 같이, 중복 확인 직후 다른 요청이 같은 초대코드를 먼저 저장한 경우 409
+            if (!ex.violates(Meeting.UK_INVITE_CODE)) {
+                throw ex
+            }
+            throw ApiException(ErrorCode.CONFLICT, INVITE_CODE_CONFLICT_MESSAGE)
+        }
+
+        return MeetingInviteCodeResponse(inviteCode = inviteCode)
+    }
+
+    // 초대코드 비활성화(13-2): 재발급과 같은 잠금 순서, 이미 비활성화된 상태여도 성공
+    @Transactional
+    fun disableInviteCode(meetingId: Long, userId: Long): MeetingInviteCodeResponse {
+        val meeting = findActiveMeetingForUpdate(meetingId)
+        memberService.validateAdminForUpdate(meetingId, userId)
+
+        meeting.disableInviteCode()
+
+        return MeetingInviteCodeResponse(inviteCode = null)
+    }
+
     // 모임 생성·가입은 구성원 확인이 없어 탈퇴 전에 받은 액세스 토큰으로도 요청할 수 있으므로 탈퇴한 사용자는 401
     // 회원 탈퇴와 같은 사용자 잠금으로 확인해, 탈퇴가 먼저면 401, 생성·가입이 먼저면 탈퇴가 새 구성원까지 정리 (잠금 순서: 사용자 → 구성원)
     private fun lockActiveUser(userId: Long) {
@@ -183,6 +218,10 @@ class MeetingService(
 
     private fun findActiveMeeting(meetingId: Long): Meeting =
         meetingRepository.findByIdAndEndedAtIsNull(meetingId)
+            ?: throw ApiException(ErrorCode.NOT_FOUND, MemberService.MEETING_NOT_FOUND_MESSAGE)
+
+    private fun findActiveMeetingForUpdate(meetingId: Long): Meeting =
+        meetingRepository.findByIdForUpdate(meetingId)?.takeIf { it.endedAt == null }
             ?: throw ApiException(ErrorCode.NOT_FOUND, MemberService.MEETING_NOT_FOUND_MESSAGE)
 
     // 위반한 제약 이름 확인 (PostgreSQL은 제약 이름 그대로, H2는 "public.<이름> INDEX ..." 형태라 포함 여부로 비교)
