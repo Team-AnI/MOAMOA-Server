@@ -211,7 +211,7 @@ class MeetingIntegrationTests : BehaviorSpec() {
                         content = """{"name":"인증없는모임"}"""
                     }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
 
                     meetingRepository.findAll().map { it.name } shouldNotContain "인증없는모임"

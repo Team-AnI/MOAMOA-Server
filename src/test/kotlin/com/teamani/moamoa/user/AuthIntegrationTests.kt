@@ -71,7 +71,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                 val exception = shouldThrow<ApiException> { authService.login(LoginRequest(email, "wrong1234")) }
 
                 Then("UNAUTHORIZED 예외가 발생한다") {
-                    exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 }
             }
 
@@ -81,7 +81,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                 }
 
                 Then("서버 오류 없이 UNAUTHORIZED 예외가 발생한다") {
-                    exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 }
             }
 
@@ -91,7 +91,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                 }
 
                 Then("비밀번호가 틀린 경우와 같은 응답이다") {
-                    exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                     exception.message shouldBe "이메일 또는 비밀번호가 올바르지 않습니다."
                 }
             }
@@ -107,7 +107,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                 val exception = shouldThrow<ApiException> { authService.login(LoginRequest(email, PASSWORD)) }
 
                 Then("UNAUTHORIZED 예외가 발생한다") {
-                    exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 }
             }
         }

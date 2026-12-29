@@ -27,7 +27,7 @@ class AuthService(
         // 사용자를 잠금 조회한 뒤 비밀번호를 확인 (비밀번호 재설정이 진행 중이면 끝난 뒤의 비밀번호로 확인)
         val user = appUserRepository.findByEmailForUpdate(email)
             ?.takeIf { it.deletedAt == null && passwordEncoder.matches(password, it.password) }
-            ?: throw ApiException(ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.")
+            ?: throw ApiException(ErrorCode.LOGIN_FAILED)
 
         return toResponse(tokenService.issueTokens(checkNotNull(user.id) { "사용자 식별자가 없습니다." }))
     }

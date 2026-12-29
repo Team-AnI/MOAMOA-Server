@@ -256,7 +256,7 @@ class MeetingServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     meetingService.getMeeting(meetingId, outsiderUserId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
         When("모임이 없거나 삭제되었으면") {
@@ -303,7 +303,7 @@ class MeetingServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생하고 모임 정보는 변경되지 않는다") {
                 shouldThrow<ApiException> {
                     meetingService.updateMeeting(meetingId, memberUserId, MeetingUpdateRequest(name = Optional.of("새 이름")))
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                 meeting.name shouldBe "모아모아"
             }
         }
@@ -322,7 +322,7 @@ class MeetingServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생하고 모임은 삭제되지 않는다") {
                 shouldThrow<ApiException> {
                     meetingService.deleteMeeting(meetingId, memberUserId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                 meeting.endedAt.shouldBeNull()
             }
         }
@@ -338,7 +338,7 @@ class MeetingServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     meetingService.getInviteCode(meetingId, memberUserId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
             }
         }
     }

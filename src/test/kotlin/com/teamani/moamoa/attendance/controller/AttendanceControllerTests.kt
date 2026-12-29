@@ -189,14 +189,14 @@ class AttendanceControllerTests : BehaviorSpec() {
             When("ADMIN이 아닌 사용자의 토큰으로 요청하면") {
                 Then("토큰의 사용자 기준으로 권한을 확인해 403 FORBIDDEN을 응답한다") {
                     `when`(attendanceService.updateAttendances(1L, MEMBER_USER_ID, 5L, updateRequest(200L to "PRESENT")))
-                        .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+                        .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
                     mockMvc.patch("/v1/meetings/1/schedules/5/attendances") {
                         header(HttpHeaders.AUTHORIZATION, MEMBER_BEARER_TOKEN)
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"attendances":[{"memberId":200,"status":"PRESENT"}]}"""
                     }.andExpect {
-                        expectError(403, "FORBIDDEN")
+                        expectError(403, 40312)
                     }
                 }
             }
@@ -294,12 +294,12 @@ class AttendanceControllerTests : BehaviorSpec() {
             When("모임 구성원이 아닌 사용자의 토큰으로 요청하면") {
                 Then("토큰의 사용자 기준으로 권한을 확인해 403 FORBIDDEN을 응답한다") {
                     `when`(attendanceService.getAttendances(1L, MEMBER_USER_ID, 5L))
-                        .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+                        .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
                     mockMvc.get("/v1/meetings/1/schedules/5/attendances") {
                         header(HttpHeaders.AUTHORIZATION, MEMBER_BEARER_TOKEN)
                     }.andExpect {
-                        expectError(403, "FORBIDDEN")
+                        expectError(403, 40311)
                     }
                 }
             }
@@ -328,7 +328,7 @@ class AttendanceControllerTests : BehaviorSpec() {
             ).forEach { (api, request) ->
                 When("$api API를 호출하면") {
                     Then("401 UNAUTHORIZED를 응답한다") {
-                        request().andExpect { expectError(401, "UNAUTHORIZED") }
+                        request().andExpect { expectError(401, 40101) }
                     }
                 }
             }
@@ -338,7 +338,7 @@ class AttendanceControllerTests : BehaviorSpec() {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{}"""
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
                 }
             }
@@ -350,7 +350,7 @@ class AttendanceControllerTests : BehaviorSpec() {
                     mockMvc.get("/v1/meetings/1/schedules/5/attendances") {
                         header(HttpHeaders.AUTHORIZATION, "Basic $ACCESS_TOKEN")
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
                 }
             }
@@ -361,7 +361,7 @@ class AttendanceControllerTests : BehaviorSpec() {
                     mockMvc.get("/v1/meetings/1/schedules/5/attendances") {
                         header(HttpHeaders.AUTHORIZATION, "Bearer $INVALID_TOKEN")
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
                 }
             }
@@ -371,7 +371,7 @@ class AttendanceControllerTests : BehaviorSpec() {
     private fun updateRequest(vararg items: Pair<Long, String>) =
         AttendanceUpdateRequest(items.map { (memberId, status) -> AttendanceUpdateItemRequest(memberId, status) })
 
-    private fun MockMvcResultMatchersDsl.expectError(status: Int, code: String) {
+    private fun MockMvcResultMatchersDsl.expectError(status: Int, code: Any) {
         status { isEqualTo(status) }
         jsonPath("$.success") { value(false) }
         jsonPath("$.data") { value(null as Any?) }

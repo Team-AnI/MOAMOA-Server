@@ -240,12 +240,12 @@ class MeetingControllerTests : BehaviorSpec() {
             When("모임 구성원이 아니면") {
                 Then("403 FORBIDDEN을 응답한다") {
                     `when`(meetingService.getMeeting(2L, USER_ID))
-                        .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+                        .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
                     mockMvc.get("/v1/meetings/2") {
                         header(HttpHeaders.AUTHORIZATION, BEARER_TOKEN)
                     }.andExpect {
-                        expectError(403, "FORBIDDEN")
+                        expectError(403, 40311)
                     }
                 }
             }
@@ -406,7 +406,7 @@ class MeetingControllerTests : BehaviorSpec() {
                         mockMvc.get("/v1/meetings/1/invite-code") {
                             header(HttpHeaders.AUTHORIZATION, header)
                         }.andExpect {
-                            expectError(401, "UNAUTHORIZED")
+                            expectError(401, 40101)
                         }
                     }
                 }
@@ -420,7 +420,7 @@ class MeetingControllerTests : BehaviorSpec() {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"name":"모아모아"}"""
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
 
                     verifyNoInteractions(meetingService)
@@ -433,7 +433,7 @@ class MeetingControllerTests : BehaviorSpec() {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"name":"모아모아"}"""
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
                 }
             }
@@ -446,7 +446,7 @@ class MeetingControllerTests : BehaviorSpec() {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"name":"모아모아"}"""
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
 
                     verifyNoInteractions(meetingService)
@@ -458,14 +458,14 @@ class MeetingControllerTests : BehaviorSpec() {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"name":"  "}"""
                     }.andExpect {
-                        expectError(401, "UNAUTHORIZED")
+                        expectError(401, 40101)
                     }
                 }
             }
         }
     }
 
-    private fun MockMvcResultMatchersDsl.expectError(status: Int, code: String) {
+    private fun MockMvcResultMatchersDsl.expectError(status: Int, code: Any) {
         status { isEqualTo(status) }
         jsonPath("$.success") { value(false) }
         jsonPath("$.data") { value(null as Any?) }

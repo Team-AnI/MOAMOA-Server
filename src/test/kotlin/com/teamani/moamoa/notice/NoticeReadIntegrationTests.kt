@@ -217,7 +217,7 @@ class NoticeReadIntegrationTests : BehaviorSpec() {
                 )
 
                 Then("모두 403 FORBIDDEN이고 공지는 추가·수정·삭제되지 않는다") {
-                    errors.map { it.errorCode } shouldContainExactly List(3) { ErrorCode.FORBIDDEN }
+                    errors.map { it.errorCode } shouldContainExactly List(3) { ErrorCode.NOT_MEETING_ADMIN }
                     noticeRepository.count() shouldBe noticeCountBefore
                     noticeRepository.findById(noticeId).orElseThrow().title shouldBe "공지"
                 }
@@ -231,7 +231,7 @@ class NoticeReadIntegrationTests : BehaviorSpec() {
                 )
 
                 Then("모두 403 FORBIDDEN이다") {
-                    errors.map { it.errorCode } shouldContainExactly List(3) { ErrorCode.FORBIDDEN }
+                    errors.map { it.errorCode } shouldContainExactly List(3) { ErrorCode.NOT_MEETING_MEMBER }
                 }
             }
 
@@ -295,7 +295,7 @@ class NoticeReadIntegrationTests : BehaviorSpec() {
                 }
 
                 Then("403 FORBIDDEN이다") {
-                    error.errorCode shouldBe ErrorCode.FORBIDDEN
+                    error.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                 }
             }
         }

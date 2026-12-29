@@ -17,6 +17,7 @@ object ErrorResponseFactory {
             error = ErrorBody(
                 code = errorCode.code,
                 message = message ?: errorCode.message,
+                displayType = errorCode.displayType,
                 details = details,
             ),
         )

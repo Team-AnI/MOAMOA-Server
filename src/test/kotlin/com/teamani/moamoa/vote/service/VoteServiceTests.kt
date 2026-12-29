@@ -199,7 +199,7 @@ class VoteServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생하고 저장하지 않는다") {
                 shouldThrow<ApiException> {
                     voteService.createVote(meetingId, memberUserId, request)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                 verify(scheduleRepository, never()).save(any(Schedule::class.java))
             }
         }
@@ -310,7 +310,7 @@ class VoteServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     voteService.getVote(meetingId, outsiderUserId, scheduleId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
     }
@@ -464,7 +464,7 @@ class VoteServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     voteService.submitMyVote(meetingId, outsiderUserId, scheduleId, MyVoteSubmitRequest(listOf(firstTime)))
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
     }
@@ -514,7 +514,7 @@ class VoteServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     voteService.getVoteParticipation(meetingId, memberUserId, scheduleId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
             }
         }
         When("투표가 없는 일정이면") {
@@ -584,7 +584,7 @@ class VoteServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     voteService.confirmVote(meetingId, memberUserId, scheduleId, VoteConfirmRequest(secondTime))
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
             }
         }
         When("투표가 없는 일정이면") {

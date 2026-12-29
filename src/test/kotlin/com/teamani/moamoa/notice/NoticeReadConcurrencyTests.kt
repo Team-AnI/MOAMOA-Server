@@ -158,7 +158,7 @@ class NoticeReadConcurrencyTests : BehaviorSpec() {
                         pause.release()
 
                         leave.get(10, TimeUnit.SECONDS).shouldBeNull()
-                        (read.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.FORBIDDEN
+                        (read.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     } finally {
                         pause.release()
                         executor.shutdownNow()

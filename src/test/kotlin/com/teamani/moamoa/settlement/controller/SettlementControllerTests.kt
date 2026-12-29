@@ -390,7 +390,7 @@ class SettlementControllerTests : BehaviorSpec() {
                     Then("401 Unauthorized와 UNAUTHORIZED 공통 에러 응답을 반환하고 Service를 호출하지 않는다") {
                         call().andExpect {
                             status { isUnauthorized() }
-                            jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                            jsonPath("$.error.code") { value(40101) }
                         }
                         verifyNoInteractions(settlementService)
                     }

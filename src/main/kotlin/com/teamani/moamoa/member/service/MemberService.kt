@@ -39,7 +39,7 @@ class MemberService(
             throw ApiException(ErrorCode.NOT_FOUND, MEETING_NOT_FOUND_MESSAGE)
         }
         return memberRepository.findByMeetingIdAndUserId(meetingId, userId)
-            ?: throw ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다.")
+            ?: throw ApiException(ErrorCode.NOT_MEETING_MEMBER)
     }
 
     // validateMember와 같은 검증을 구성원 잠금 조회로 수행 (호출한 트랜잭션이 끝날 때까지 모임 나가기와 순서대로 처리)
@@ -49,7 +49,7 @@ class MemberService(
             throw ApiException(ErrorCode.NOT_FOUND, MEETING_NOT_FOUND_MESSAGE)
         }
         return memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, userId)
-            ?: throw ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다.")
+            ?: throw ApiException(ErrorCode.NOT_MEETING_MEMBER)
     }
 
     // 모임 관리자 권한 검증 (모임 없음 404 → 구성원 아님·ADMIN 아님 403), 다른 도메인에서도 재사용
@@ -71,7 +71,7 @@ class MemberService(
     // 관리자 권한 확인 (관리자가 아니면 403), validateAdmin·validateAdminForUpdate 공통
     private fun requireAdmin(member: Member) {
         if (member.role != MemberRole.ADMIN) {
-            throw ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다.")
+            throw ApiException(ErrorCode.NOT_MEETING_ADMIN)
         }
     }
 

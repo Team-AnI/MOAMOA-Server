@@ -128,7 +128,7 @@ class NoticePinConcurrencyTests : BehaviorSpec() {
                         leave.get(10, TimeUnit.SECONDS).shouldBeNull()
                         val error = pin.get(10, TimeUnit.SECONDS)
                         error.shouldBeInstanceOf<ApiException>()
-                        error.errorCode shouldBe ErrorCode.FORBIDDEN
+                        error.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     } finally {
                         finishLeave.countDown()
                         executor.shutdownNow()

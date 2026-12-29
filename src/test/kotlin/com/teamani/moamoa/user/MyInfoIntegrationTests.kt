@@ -115,7 +115,7 @@ class MyInfoIntegrationTests : BehaviorSpec() {
                 Then("401 UNAUTHORIZED이고 정보는 바뀌지 않는다") {
                     mockMvc.get("/v1/me") { header(HttpHeaders.AUTHORIZATION, token) }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                     patchMe(token, """{ "profileColor": "DARK" }""").andExpect { status { isUnauthorized() } }
                     appUserRepository.findById(userId).orElseThrow().profileColor.name shouldBe "LIGHT_BLUE"

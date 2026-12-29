@@ -126,10 +126,10 @@ class NoticePinIntegrationTests : BehaviorSpec() {
 
                     shouldThrow<ApiException> {
                         noticeService.pinNotice(group.meetingId, second, MEMBER_USER_ID)
-                    }.errorCode shouldBe ErrorCode.FORBIDDEN
+                    }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     shouldThrow<ApiException> {
                         noticeService.unpinNotice(group.meetingId, first, MEMBER_USER_ID)
-                    }.errorCode shouldBe ErrorCode.FORBIDDEN
+                    }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
 
                     pinnedAt(first).shouldNotBeNull()
                     pinnedAt(second).shouldBeNull()
