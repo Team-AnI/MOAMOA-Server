@@ -177,6 +177,19 @@ class TokenServiceTests : BehaviorSpec({
             }
         }
 
+        When("토큰 앞부분이 UUID 형식이 아니면") {
+            Then("그 값을 조회에 쓰지 않고 401 UNAUTHORIZED이다") {
+                listOf("\u0000.secret", "not-uuid.secret", ".secret").forEach { invalid ->
+                    `when`(refreshTokenRepository.findUserIdByToken(sha256(invalid), null)).thenReturn(null)
+
+                    shouldThrow<ApiException> { tokenService.reissueTokens(invalid) }
+                        .errorCode shouldBe ErrorCode.UNAUTHORIZED
+
+                    verify(refreshTokenRepository).findUserIdByToken(sha256(invalid), null)
+                }
+            }
+        }
+
         When("토큰이 만료되었으면") {
             Then("401 UNAUTHORIZED이고 액세스 토큰을 발급하지 않는다") {
                 stored(current(expiresAt = OffsetDateTime.now().minusMinutes(1)))
@@ -227,9 +240,11 @@ class TokenServiceTests : BehaviorSpec({
     Given("로그아웃으로 토큰을 폐기할 때") {
         When("이미 삭제됐거나 다른 사용자의 토큰이어도") {
             Then("예외 없이 요청한 사용자 기준으로 토큰 해시와 로그인 구분용 ID로 삭제를 요청한다") {
-                tokenService.revokeToken(userId, "session.secret")
+                val sessionId = UUID.randomUUID().toString()
 
-                verify(refreshTokenRepository).deleteByTokenAndUserId(sha256("session.secret"), "session", userId)
+                tokenService.revokeToken(userId, "$sessionId.secret")
+
+                verify(refreshTokenRepository).deleteByTokenAndUserId(sha256("$sessionId.secret"), sessionId, userId)
             }
         }
     }

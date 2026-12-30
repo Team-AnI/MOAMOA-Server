@@ -153,8 +153,9 @@ class TokenService(
     }
 
     // 리프레시 토큰은 "로그인 구분용 ID.비밀 값" 형식 (이 형식이 되기 전에 발급한 토큰은 구분용 ID 없음)
+    // 요청 값을 그대로 DB 조회에 쓰지 않도록 UUID 형식이 아니면 없는 것으로 봄
     private fun sessionIdOf(refreshToken: String): String? =
-        refreshToken.substringBefore('.', "").ifEmpty { null }
+        runCatching { UUID.fromString(refreshToken.substringBefore('.', "")).toString() }.getOrNull()
 
     private fun invalidRefreshToken() = ApiException(ErrorCode.UNAUTHORIZED, INVALID_REFRESH_TOKEN_MESSAGE)
 
