@@ -33,7 +33,8 @@ class AuthService(
         return toResponse(tokenService.issueTokens(checkNotNull(user.id) { "사용자 식별자가 없습니다." }, deviceId))
     }
 
-    @Transactional
+    // 이미 교체된 토큰이 다시 와서 그 기기를 로그아웃한 경우, 401을 던져도 롤백하지 않음
+    @Transactional(noRollbackFor = [ApiException::class])
     fun refresh(request: TokenRefreshRequest, deviceId: UUID? = null): TokenResponse =
         toResponse(tokenService.reissueTokens(requireNotNull(request.refreshToken) { "리프레시 토큰은 필수입니다." }, deviceId))
 

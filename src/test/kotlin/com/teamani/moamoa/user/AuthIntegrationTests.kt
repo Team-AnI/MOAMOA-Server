@@ -19,10 +19,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -46,6 +48,9 @@ class AuthIntegrationTests : BehaviorSpec() {
     @Autowired
     lateinit var refreshTokenRepository: RefreshTokenRepository
 
+    @Autowired
+    lateinit var jdbcTemplate: JdbcTemplate
+
     init {
         Given("가입한 사용자가 있을 때") {
             val email = "login-user@example.com"
@@ -56,7 +61,7 @@ class AuthIntegrationTests : BehaviorSpec() {
 
                 Then("토큰을 발급한다") {
                     response.accessToken shouldNotBe ""
-                    refreshTokenRepository.findByTokenHash(sha256(response.refreshToken)) shouldNotBe null
+                    stored(response.refreshToken) shouldNotBe null
                 }
             }
 
@@ -134,19 +139,80 @@ class AuthIntegrationTests : BehaviorSpec() {
             val email = "refresh-user@example.com"
             signUp(email)
             val login = authService.login(LoginRequest(email, PASSWORD))
-            val before = checkNotNull(refreshTokenRepository.findByTokenHash(sha256(login.refreshToken)))
+            val before = checkNotNull(stored(login.refreshToken))
+            jdbcTemplate.update(
+                "update refresh_token set expires_at = ? where id = ?", OffsetDateTime.now().plusDays(1), before.id
+            )
 
-            When("같은 토큰으로 두 번 재발급하면") {
-                val reissued = List(2) { authService.refresh(TokenRefreshRequest(login.refreshToken)) }
+            When("재발급하면") {
+                val reissued = authService.refresh(TokenRefreshRequest(login.refreshToken))
 
-                Then("두 번 모두 액세스 토큰을 발급하고, 리프레시 토큰과 만료 일시는 바뀌지 않는다") {
-                    reissued.forEach {
-                        it.accessToken shouldNotBe ""
-                        it.refreshToken shouldBe login.refreshToken
-                    }
-                    val after = checkNotNull(refreshTokenRepository.findByTokenHash(sha256(login.refreshToken)))
+                Then("두 토큰을 새로 발급하고, 같은 행에서 토큰만 교체되며 만료 일시가 30일 뒤로 늘어난다") {
+                    reissued.accessToken shouldNotBe ""
+                    reissued.refreshToken shouldNotBe login.refreshToken
+                    stored(login.refreshToken) shouldBe null
+                    val after = checkNotNull(stored(reissued.refreshToken))
                     after.id shouldBe before.id
-                    after.expiresAt.toInstant() shouldBe before.expiresAt.toInstant()
+                    after.expiresAt.isAfter(OffsetDateTime.now().plusDays(29)) shouldBe true
+                }
+
+                Then("응답을 받지 못해 바로 전 토큰으로 다시 요청하면 같은 새 토큰을 응답한다") {
+                    authService.refresh(TokenRefreshRequest(login.refreshToken)).refreshToken shouldBe reissued.refreshToken
+                }
+
+                Then("새 토큰으로 이어서 재발급할 수 있다") {
+                    authService.refresh(TokenRefreshRequest(reissued.refreshToken)).refreshToken shouldNotBe reissued.refreshToken
+                }
+            }
+        }
+
+        Given("두 기기에서 로그인해 한 기기가 재발급한 뒤") {
+            listOf(
+                "허용 시간(10초)이 지나 바로 전 토큰이 다시 오면" to 1,
+                "두 번 전 토큰이 다시 오면" to 2
+            ).forEachIndexed { index, (case, refreshCount) ->
+                When(case) {
+                    val email = "refresh-reuse-$index@example.com"
+                    val userId = signUp(email)
+                    val login = authService.login(LoginRequest(email, PASSWORD))
+                    val otherLogin = authService.login(LoginRequest(email, PASSWORD))
+                    val latest = (1..refreshCount).fold(login.refreshToken) { token, _ ->
+                        authService.refresh(TokenRefreshRequest(token)).refreshToken
+                    }
+                    if (refreshCount == 1) expireGrace(userId)
+
+                    val exception = shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest(login.refreshToken)) }
+
+                    Then("401이고 그 기기만 로그아웃되며 다른 기기의 로그인은 유지된다") {
+                        exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                        stored(latest) shouldBe null
+                        shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest(latest)) }
+                            .errorCode shouldBe ErrorCode.UNAUTHORIZED
+                        authService.refresh(TokenRefreshRequest(otherLogin.refreshToken)).accessToken shouldNotBe ""
+                    }
+                }
+            }
+        }
+
+        Given("로그인 구분용 ID가 생기기 전에 발급된 리프레시 토큰이 있을 때") {
+            val userId = signUp("refresh-legacy@example.com")
+            refreshTokenRepository.save(
+                RefreshToken(userId = userId, tokenHash = sha256("legacy-token"), expiresAt = OffsetDateTime.now().plusDays(1))
+            )
+
+            When("재발급하면") {
+                val reissued = authService.refresh(TokenRefreshRequest("legacy-token")).refreshToken
+
+                Then("로그인이 유지된 채 새 형식의 토큰으로 바뀐다") {
+                    stored(reissued)?.sessionId shouldBe reissued.substringBefore('.')
+                }
+
+                Then("허용 시간이 지나 이전 토큰이 다시 오면 그 기기를 로그아웃한다") {
+                    expireGrace(userId)
+
+                    shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest("legacy-token")) }
+                        .errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    stored(reissued) shouldBe null
                 }
             }
         }
@@ -177,12 +243,15 @@ class AuthIntegrationTests : BehaviorSpec() {
             val tokensBefore = refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).map { it.id }
 
             When("요청을 동시에 실행하면") {
+                val refreshed = CopyOnWriteArrayList<String>()
                 val results = runConcurrently(
-                    List(4) { { authService.refresh(TokenRefreshRequest(login.refreshToken)) } }
+                    List(4) { { refreshed.add(authService.refresh(TokenRefreshRequest(login.refreshToken)).refreshToken) } }
                 )
 
-                Then("모두 성공하고 저장된 리프레시 토큰은 늘거나 바뀌지 않는다") {
+                Then("모두 같은 새 토큰을 받고 저장된 행은 늘지 않는다") {
                     results.filterNotNull() shouldBe emptyList()
+                    refreshed.toSet() shouldBe setOf(refreshed.first())
+                    stored(refreshed.first()) shouldNotBe null
                     refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).map { it.id } shouldBe tokensBefore
                 }
             }
@@ -201,16 +270,35 @@ class AuthIntegrationTests : BehaviorSpec() {
 
                 Then("그 기기의 토큰만 교체되고 다른 기기의 로그인은 유지된다") {
                     deviceIds() shouldBe listOf(deviceA, deviceC, deviceB).map { it.toString() }
-                    refreshTokenRepository.findByTokenHash(sha256(oldLogin.refreshToken)) shouldBe null
-                    authService.refresh(TokenRefreshRequest(newLogin.refreshToken), deviceB).refreshToken shouldBe newLogin.refreshToken
+                    stored(oldLogin.refreshToken) shouldBe null
+                    stored(newLogin.refreshToken) shouldNotBe null
                 }
             }
 
             When("새 기기에서 로그인하면") {
                 authService.login(LoginRequest(email, PASSWORD), deviceD)
 
-                Then("로그인한 지 가장 오래된 기기가 로그아웃된다") {
+                Then("재발급한 적이 없으면 로그인한 지 가장 오래된 기기가 로그아웃된다") {
                     deviceIds() shouldBe listOf(deviceC, deviceB, deviceD).map { it.toString() }
+                }
+            }
+        }
+
+        Given("기기 3대 중 가장 먼저 로그인한 기기가 최근에 재발급했을 때") {
+            val email = "device-recent@example.com"
+            val (deviceA, deviceB, deviceC, deviceD) = List(4) { UUID.randomUUID() }
+            val userId = signUp(email)
+            val loginA = authService.login(LoginRequest(email, PASSWORD), deviceA)
+            authService.login(LoginRequest(email, PASSWORD), deviceB)
+            authService.login(LoginRequest(email, PASSWORD), deviceC)
+            authService.refresh(TokenRefreshRequest(loginA.refreshToken), deviceA)
+
+            When("새 기기에서 로그인하면") {
+                authService.login(LoginRequest(email, PASSWORD), deviceD)
+
+                Then("가장 오래 쓰지 않은 기기가 로그아웃되고 최근에 쓴 기기는 유지된다") {
+                    refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId)
+                        .map { it.deviceId } shouldBe listOf(deviceA, deviceC, deviceD).map { it.toString() }
                 }
             }
         }
@@ -222,14 +310,14 @@ class AuthIntegrationTests : BehaviorSpec() {
             val deviceId = UUID.randomUUID()
 
             When("기기 ID를 보내 재발급하면") {
-                authService.refresh(TokenRefreshRequest(login.refreshToken), deviceId)
+                val reissued = authService.refresh(TokenRefreshRequest(login.refreshToken), deviceId)
 
                 Then("그 기기의 토큰이 되어 다른 기기에서는 재발급할 수 없다") {
-                    refreshTokenRepository.findByTokenHash(sha256(login.refreshToken))?.deviceId shouldBe deviceId.toString()
                     listOf(UUID.randomUUID(), null).forEach { other ->
-                        shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest(login.refreshToken), other) }
+                        shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest(reissued.refreshToken), other) }
                             .errorCode shouldBe ErrorCode.UNAUTHORIZED
                     }
+                    stored(reissued.refreshToken)?.deviceId shouldBe deviceId.toString()
                 }
             }
 
@@ -239,7 +327,24 @@ class AuthIntegrationTests : BehaviorSpec() {
                 Then("이전 토큰이 교체되어 1대로 센다") {
                     refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId)
                         .map { it.deviceId } shouldBe listOf(null, deviceId.toString())
-                    refreshTokenRepository.findByTokenHash(sha256(login.refreshToken)) shouldBe null
+                }
+            }
+        }
+
+        Given("기기 ID로 로그인한 뒤 같은 기기에서 기기 ID 없이 다시 로그인했을 때") {
+            val email = "device-relogin-without-id@example.com"
+            val userId = signUp(email)
+            val deviceId = UUID.randomUUID()
+            authService.login(LoginRequest(email, PASSWORD), deviceId)
+            val newLogin = authService.login(LoginRequest(email, PASSWORD))
+
+            When("새 토큰으로 기기 ID를 보내 재발급하면") {
+                val reissued = authService.refresh(TokenRefreshRequest(newLogin.refreshToken), deviceId)
+
+                Then("성공하고 먼저 로그인한 토큰은 삭제되어 그 기기의 토큰은 1개다") {
+                    refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId)
+                        .filter { it.deviceId == deviceId.toString() }
+                        .map { it.tokenHash } shouldBe listOf(sha256(reissued.refreshToken))
                 }
             }
         }
@@ -376,6 +481,21 @@ class AuthIntegrationTests : BehaviorSpec() {
             }
         }
 
+        Given("재발급으로 막 교체된 이전 토큰을 가진 기기가 있을 때") {
+            val email = "logout-rotated@example.com"
+            val userId = signUp(email)
+            val login = authService.login(LoginRequest(email, PASSWORD))
+            val reissued = authService.refresh(TokenRefreshRequest(login.refreshToken))
+
+            When("이전 토큰으로 로그아웃하면") {
+                authService.logout(userId, LogoutRequest(login.refreshToken))
+
+                Then("그 기기의 새 토큰도 삭제된다") {
+                    stored(reissued.refreshToken) shouldBe null
+                }
+            }
+        }
+
         Given("다른 사용자의 리프레시 토큰으로 로그아웃을 요청할 때") {
             val ownerEmail = "logout-owner@example.com"
             signUp(ownerEmail)
@@ -386,11 +506,21 @@ class AuthIntegrationTests : BehaviorSpec() {
                 authService.logout(otherUserId, LogoutRequest(ownerLogin.refreshToken))
 
                 Then("오류 없이 끝나지만 토큰 주인의 리프레시 토큰은 삭제되지 않는다") {
-                    refreshTokenRepository.findByTokenHash(sha256(ownerLogin.refreshToken)) shouldNotBe null
-                    authService.refresh(TokenRefreshRequest(ownerLogin.refreshToken)).refreshToken shouldBe ownerLogin.refreshToken
+                    stored(ownerLogin.refreshToken) shouldNotBe null
                 }
             }
         }
+    }
+
+    private fun stored(refreshToken: String): RefreshToken? =
+        refreshTokenRepository.findAll().find { it.tokenHash == sha256(refreshToken) }
+
+    // 바로 전 토큰을 허용하는 시간(10초)이 지난 상태로 만듦
+    private fun expireGrace(userId: Long) {
+        jdbcTemplate.update(
+            "update refresh_token set refreshed_at = ? where user_id = ? and refreshed_at is not null",
+            OffsetDateTime.now().minusSeconds(11), userId
+        )
     }
 
     private fun signUp(email: String, deviceId: UUID? = null): Long =
