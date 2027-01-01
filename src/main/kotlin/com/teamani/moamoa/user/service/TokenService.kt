@@ -176,7 +176,8 @@ class TokenService(
     companion object {
         private const val REFRESH_TOKEN_DAYS = 30L
         private const val REFRESH_TOKEN_BYTES = 32
-        private const val REUSE_GRACE_SECONDS = 10L
+        // 앱이 응답을 기다리는 시간(10초)이 지난 뒤 다시 요청해도 허용되도록 더 길게 둠
+        private const val REUSE_GRACE_SECONDS = 60L
         private const val HMAC_ALGORITHM = "HmacSHA256"
         private const val MAX_DEVICES = 3
         private const val INVALID_REFRESH_TOKEN_MESSAGE = "리프레시 토큰이 유효하지 않습니다."

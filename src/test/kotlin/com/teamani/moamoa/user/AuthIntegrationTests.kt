@@ -137,7 +137,7 @@ class AuthIntegrationTests : BehaviorSpec() {
 
         Given("유효한 리프레시 토큰이 있을 때") {
             val email = "refresh-user@example.com"
-            signUp(email)
+            val userId = signUp(email)
             val login = authService.login(LoginRequest(email, PASSWORD))
             val before = checkNotNull(stored(login.refreshToken))
             jdbcTemplate.update(
@@ -160,6 +160,12 @@ class AuthIntegrationTests : BehaviorSpec() {
                     authService.refresh(TokenRefreshRequest(login.refreshToken)).refreshToken shouldBe reissued.refreshToken
                 }
 
+                Then("앱의 응답 대기 시간(10초)이 지난 뒤 다시 요청해도 같은 새 토큰을 응답한다") {
+                    setRefreshedSecondsAgo(userId, 50)
+
+                    authService.refresh(TokenRefreshRequest(login.refreshToken)).refreshToken shouldBe reissued.refreshToken
+                }
+
                 Then("새 토큰으로 이어서 재발급할 수 있다") {
                     authService.refresh(TokenRefreshRequest(reissued.refreshToken)).refreshToken shouldNotBe reissued.refreshToken
                 }
@@ -168,7 +174,7 @@ class AuthIntegrationTests : BehaviorSpec() {
 
         Given("두 기기에서 로그인해 한 기기가 재발급한 뒤") {
             listOf(
-                "허용 시간(10초)이 지나 바로 전 토큰이 다시 오면" to 1,
+                "허용 시간(60초)이 지나 바로 전 토큰이 다시 오면" to 1,
                 "두 번 전 토큰이 다시 오면" to 2
             ).forEachIndexed { index, (case, refreshCount) ->
                 When(case) {
@@ -179,7 +185,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                     val latest = (1..refreshCount).fold(login.refreshToken) { token, _ ->
                         authService.refresh(TokenRefreshRequest(token)).refreshToken
                     }
-                    if (refreshCount == 1) expireGrace(userId)
+                    if (refreshCount == 1) setRefreshedSecondsAgo(userId, 61)
 
                     val exception = shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest(login.refreshToken)) }
 
@@ -208,7 +214,7 @@ class AuthIntegrationTests : BehaviorSpec() {
                 }
 
                 Then("허용 시간이 지나 이전 토큰이 다시 오면 그 기기를 로그아웃한다") {
-                    expireGrace(userId)
+                    setRefreshedSecondsAgo(userId, 61)
 
                     shouldThrow<ApiException> { authService.refresh(TokenRefreshRequest("legacy-token")) }
                         .errorCode shouldBe ErrorCode.UNAUTHORIZED
@@ -515,11 +521,11 @@ class AuthIntegrationTests : BehaviorSpec() {
     private fun stored(refreshToken: String): RefreshToken? =
         refreshTokenRepository.findAll().find { it.tokenHash == sha256(refreshToken) }
 
-    // 바로 전 토큰을 허용하는 시간(10초)이 지난 상태로 만듦
-    private fun expireGrace(userId: Long) {
+    // 마지막 재발급이 지정한 시간(초) 전에 있었던 상태로 만듦
+    private fun setRefreshedSecondsAgo(userId: Long, seconds: Long) {
         jdbcTemplate.update(
             "update refresh_token set refreshed_at = ? where user_id = ? and refreshed_at is not null",
-            OffsetDateTime.now().minusSeconds(11), userId
+            OffsetDateTime.now().minusSeconds(seconds), userId
         )
     }
 
