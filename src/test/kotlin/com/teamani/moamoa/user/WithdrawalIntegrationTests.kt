@@ -30,7 +30,6 @@ import com.teamani.moamoa.user.service.UserService
 import com.teamani.moamoa.user.service.sha256
 import com.teamani.moamoa.vote.dto.VoteConfirmRequest
 import com.teamani.moamoa.vote.dto.VoteCreateRequest
-import com.teamani.moamoa.vote.repository.VoteRepository
 import com.teamani.moamoa.vote.service.VoteService
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
@@ -77,7 +76,6 @@ class WithdrawalIntegrationTests : BehaviorSpec() {
     @Autowired lateinit var passwordEncoder: PasswordEncoder
     @Autowired lateinit var jdbcTemplate: JdbcTemplate
     @Autowired lateinit var voteService: VoteService
-    @Autowired lateinit var voteRepository: VoteRepository
 
     init {
         Given("일반 구성원이 진행 중인 모임(제출한 정산·취소된 미납 정산)과 종료된 모임(메인 관리자·미납 정산)에 있을 때") {
@@ -224,9 +222,9 @@ class WithdrawalIntegrationTests : BehaviorSpec() {
             }
         }
 
-        Given("부관리자가 만든 투표가 진행 중일 때 (투표 후보 보호 임시 규칙)") {
-            When("그 부관리자가 모임을 나가거나 탈퇴하면") {
-                Then("422이고 후보가 남아 있으며, 투표를 확정한 뒤에는 나갈 수 있다") {
+        Given("부관리자가 만든 투표가 진행 중일 때") {
+            When("그 부관리자가 회원 탈퇴하면") {
+                Then("탈퇴되고 투표 후보는 남아 메인 관리자가 확정할 수 있다") {
                     val owner = signUp()
                     val subAdmin = signUp()
                     val meetingId = createMeeting(owner)
@@ -239,14 +237,11 @@ class WithdrawalIntegrationTests : BehaviorSpec() {
                         VoteCreateRequest(title = "정기 모임", voteDeadlineAt = OffsetDateTime.now().plusDays(1), meetingTimes = listOf(candidate))
                     ).scheduleId
 
-                    errorOf { memberService.leaveMeeting(meetingId, subAdmin.userId) } shouldBe ErrorCode.UNPROCESSABLE_ENTITY
-                    errorOf { userService.withdraw(subAdmin.userId, withdrawalRequest()) } shouldBe ErrorCode.UNPROCESSABLE_ENTITY
-                    voteRepository.findAllByScheduleId(scheduleId).size shouldBe 1
-
-                    voteService.confirmVote(meetingId, owner.userId, scheduleId, VoteConfirmRequest(meetingTime = candidate))
-                    memberService.leaveMeeting(meetingId, subAdmin.userId)
+                    userService.withdraw(subAdmin.userId, withdrawalRequest())
 
                     memberRepository.findByMeetingIdAndUserId(meetingId, subAdmin.userId).shouldBeNull()
+                    voteService.getVote(meetingId, owner.userId, scheduleId).candidates.size shouldBe 1
+                    voteService.confirmVote(meetingId, owner.userId, scheduleId, VoteConfirmRequest(meetingTime = candidate))
                 }
             }
         }

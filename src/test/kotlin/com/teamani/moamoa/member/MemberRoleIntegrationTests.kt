@@ -12,7 +12,7 @@ import com.teamani.moamoa.member.service.MemberService
 import com.teamani.moamoa.schedule.repository.ScheduleRepository
 import com.teamani.moamoa.vote.dto.VoteConfirmRequest
 import com.teamani.moamoa.vote.dto.VoteCreateRequest
-import com.teamani.moamoa.vote.repository.VoteRepository
+import com.teamani.moamoa.vote.repository.VoteCandidateRepository
 import com.teamani.moamoa.vote.service.VoteService
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
@@ -35,13 +35,13 @@ class MemberRoleIntegrationTests : BehaviorSpec() {
     @Autowired lateinit var meetingRepository: MeetingRepository
     @Autowired lateinit var memberRepository: MemberRepository
     @Autowired lateinit var voteService: VoteService
-    @Autowired lateinit var voteRepository: VoteRepository
+    @Autowired lateinit var voteCandidateRepository: VoteCandidateRepository
     @Autowired lateinit var scheduleRepository: ScheduleRepository
 
     init {
         // 다른 테스트가 같은 H2 DB의 모임·구성원 수를 확인하므로 저장한 데이터 정리
         afterTest {
-            voteRepository.deleteAll()
+            voteCandidateRepository.deleteAll()
             scheduleRepository.deleteAll()
             memberRepository.deleteAll()
             meetingRepository.deleteAll()
@@ -140,57 +140,30 @@ class MemberRoleIntegrationTests : BehaviorSpec() {
             }
         }
 
-        // 투표 후보는 투표를 만든 관리자의 투표 행으로만 저장되므로, 그 사람이 나가면 후보가 함께 지워질 수 있음
-        Given("부관리자가 투표 중인 일정을 만들고 아직 아무도 투표하지 않았을 때") {
-            When("메인 관리자가 그 부관리자를 MEMBER로 해임하려 한 뒤 그 사람이 모임을 나가려 하면") {
-                Then("투표 후보는 지워지지 않는다") {
+        // 투표 후보는 투표를 만든 구성원과 관계없이 일정에 저장되므로, 만든 사람이 해임되거나 나가도 유지됨
+        Given("부관리자가 만든 투표에 아무도 투표하지 않았을 때") {
+            When("투표 중에 그 부관리자를 해임한 뒤 그 사람이 모임을 나가면") {
+                Then("해임·나가기가 모두 되고 투표 후보는 남는다") {
                     val saved = savedMeeting()
-                    val candidates = listOf(
-                        OffsetDateTime.parse("2099-10-11T19:00:00+09:00"),
-                        OffsetDateTime.parse("2099-10-12T19:00:00+09:00")
-                    )
-                    val scheduleId = voteService.createVote(
-                        saved.meetingId,
-                        ADMIN_USER_ID,
-                        VoteCreateRequest(title = "정기 모임", voteDeadlineAt = OffsetDateTime.now().plusDays(1), meetingTimes = candidates)
-                    ).scheduleId
+                    val scheduleId = savedVote(saved.meetingId)
 
-                    runCatching { memberService.changeRole(saved.meetingId, saved.adminId, OWNER_USER_ID, request("MEMBER")) }
-                    runCatching { memberService.leaveMeeting(saved.meetingId, ADMIN_USER_ID) }
+                    memberService.changeRole(saved.meetingId, saved.adminId, OWNER_USER_ID, request("MEMBER"))
+                    roleOf(saved.adminId) shouldBe MemberRole.MEMBER
+                    memberService.leaveMeeting(saved.meetingId, ADMIN_USER_ID)
 
-                    voteService.getVote(saved.meetingId, OWNER_USER_ID, scheduleId).candidates.size shouldBe candidates.size
+                    voteService.getVote(saved.meetingId, OWNER_USER_ID, scheduleId).candidates.size shouldBe 1
                 }
             }
-            When("메인 관리자가 그 부관리자를 MEMBER로 해임하면") {
-                Then("422이고 역할은 ADMIN 그대로다") {
-                    val saved = savedMeeting()
-                    savedVote(saved.meetingId)
-
-                    errorOf { memberService.changeRole(saved.meetingId, saved.adminId, OWNER_USER_ID, request("MEMBER")) } shouldBe
-                        ErrorCode.UNPROCESSABLE_ENTITY
-                    roleOf(saved.adminId) shouldBe MemberRole.ADMIN
-                }
-            }
-            When("투표를 확정한 뒤 해임하면") {
-                Then("일반 구성원으로 해임된다") {
+            When("투표를 확정한 뒤 그 부관리자가 모임을 나가면") {
+                Then("투표 상세와 참여 현황을 계속 조회할 수 있다") {
                     val saved = savedMeeting()
                     val scheduleId = savedVote(saved.meetingId)
                     voteService.confirmVote(saved.meetingId, OWNER_USER_ID, scheduleId, VoteConfirmRequest(meetingTime = VOTE_TIME))
 
-                    memberService.changeRole(saved.meetingId, saved.adminId, OWNER_USER_ID, request("MEMBER"))
+                    memberService.leaveMeeting(saved.meetingId, ADMIN_USER_ID)
 
-                    roleOf(saved.adminId) shouldBe MemberRole.MEMBER
-                }
-            }
-            When("메인 관리자가 그 부관리자에게 메인 관리자를 넘기면") {
-                Then("해임이 아니므로 넘어간다") {
-                    val saved = savedMeeting()
-                    savedVote(saved.meetingId)
-
-                    memberService.changeRole(saved.meetingId, saved.adminId, OWNER_USER_ID, request("OWNER"))
-
-                    roleOf(saved.adminId) shouldBe MemberRole.OWNER
-                    roleOf(saved.ownerId) shouldBe MemberRole.ADMIN
+                    voteService.getVote(saved.meetingId, OWNER_USER_ID, scheduleId).candidates.size shouldBe 1
+                    voteService.getVoteParticipation(saved.meetingId, OWNER_USER_ID, scheduleId).respondedCount shouldBe 0
                 }
             }
         }

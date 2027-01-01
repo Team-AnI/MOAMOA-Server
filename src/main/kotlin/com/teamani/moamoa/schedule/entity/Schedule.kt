@@ -46,6 +46,11 @@ class Schedule(
     @Column(nullable = true)
     var responseDeadlineAt: OffsetDateTime? = null,
 
+    // 투표 마감 일시 (투표로 만든 일정만, 그 외 NULL)
+    // 생성 뒤에는 바꾸지 않으므로 일정 수정 UPDATE에서 제외
+    @Column(nullable = true, updatable = false)
+    val voteDeadlineAt: OffsetDateTime? = null,
+
     // 일정 상태
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

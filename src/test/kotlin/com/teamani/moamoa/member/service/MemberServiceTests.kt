@@ -8,13 +8,13 @@ import com.teamani.moamoa.member.entity.Member
 import com.teamani.moamoa.member.entity.MemberRole
 import com.teamani.moamoa.member.repository.MemberRepository
 import com.teamani.moamoa.notice.repository.NoticeReadRepository
-import com.teamani.moamoa.schedule.entity.ScheduleStatus
 import com.teamani.moamoa.schedule.repository.ScheduleResponseRepository
 import com.teamani.moamoa.settlement.repository.SettlementMemberRepository
 import com.teamani.moamoa.user.entity.AppUser
 import com.teamani.moamoa.user.entity.ProfileColor
 import com.teamani.moamoa.user.repository.AppUserRepository
-import com.teamani.moamoa.vote.repository.VoteRepository
+import com.teamani.moamoa.vote.repository.VoteSelectionRepository
+import com.teamani.moamoa.vote.repository.VoteSubmissionRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -33,7 +33,8 @@ class MemberServiceTests : BehaviorSpec({
 
     val meetingRepository: MeetingRepository = mock(MeetingRepository::class.java)
     val memberRepository: MemberRepository = mock(MemberRepository::class.java)
-    val voteRepository: VoteRepository = mock(VoteRepository::class.java)
+    val voteSelectionRepository: VoteSelectionRepository = mock(VoteSelectionRepository::class.java)
+    val voteSubmissionRepository: VoteSubmissionRepository = mock(VoteSubmissionRepository::class.java)
     val attendanceRepository: AttendanceRepository = mock(AttendanceRepository::class.java)
     val noticeReadRepository: NoticeReadRepository = mock(NoticeReadRepository::class.java)
     val appUserRepository: AppUserRepository = mock(AppUserRepository::class.java)
@@ -42,7 +43,8 @@ class MemberServiceTests : BehaviorSpec({
     val memberService = MemberService(
         meetingRepository,
         memberRepository,
-        voteRepository,
+        voteSelectionRepository,
+        voteSubmissionRepository,
         attendanceRepository,
         noticeReadRepository,
         appUserRepository,
@@ -60,10 +62,18 @@ class MemberServiceTests : BehaviorSpec({
     val owner = Member(meetingId = meetingId, userId = ownerUserId, role = MemberRole.OWNER, id = 400L)
 
     beforeTest {
-        reset(meetingRepository, memberRepository, voteRepository, attendanceRepository, noticeReadRepository)
+        reset(
+            meetingRepository,
+            memberRepository,
+            voteSelectionRepository,
+            voteSubmissionRepository,
+            attendanceRepository,
+            noticeReadRepository
+        )
         `when`(meetingRepository.existsByIdAndEndedAtIsNull(meetingId)).thenReturn(true)
         `when`(memberRepository.findByMeetingIdAndUserId(meetingId, adminUserId)).thenReturn(admin)
         `when`(memberRepository.findByMeetingIdAndUserId(meetingId, memberUserId)).thenReturn(member)
+        `when`(memberRepository.findByMeetingIdAndUserId(meetingId, ownerUserId)).thenReturn(owner)
         `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, adminUserId)).thenReturn(admin)
         `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, memberUserId)).thenReturn(member)
         `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, ownerUserId)).thenReturn(owner)
@@ -106,6 +116,12 @@ class MemberServiceTests : BehaviorSpec({
                 memberService.validateAdmin(meetingId, adminUserId) shouldBe admin
             }
         }
+        When("구성원이 OWNER이면") {
+            Then("잠금 조회 여부와 관계없이 구성원 정보를 반환한다") {
+                memberService.validateAdmin(meetingId, ownerUserId) shouldBe owner
+                memberService.validateAdminForUpdate(meetingId, ownerUserId) shouldBe owner
+            }
+        }
     }
 
     Given("구성원 목록을 조회할 때") {
@@ -136,12 +152,19 @@ class MemberServiceTests : BehaviorSpec({
 
     Given("모임을 탈퇴할 때") {
         When("MEMBER가 요청하면") {
-            Then("투표 응답, 출석 기록, 공지 읽음 기록을 먼저 삭제한 뒤 구성원 정보를 삭제하고 meetingId를 반환한다") {
+            Then("투표 선택·제출 기록, 출석 기록, 공지 읽음 기록을 먼저 삭제한 뒤 구성원 정보를 삭제하고 meetingId를 반환한다") {
                 val response = memberService.leaveMeeting(meetingId, memberUserId)
 
                 response.meetingId shouldBe meetingId
-                val order = inOrder(voteRepository, attendanceRepository, noticeReadRepository, memberRepository)
-                order.verify(voteRepository).deleteAllByMemberId(200L)
+                val order = inOrder(
+                    voteSelectionRepository,
+                    voteSubmissionRepository,
+                    attendanceRepository,
+                    noticeReadRepository,
+                    memberRepository
+                )
+                order.verify(voteSelectionRepository).deleteAllByMemberId(200L)
+                order.verify(voteSubmissionRepository).deleteAllByMemberId(200L)
                 order.verify(attendanceRepository).deleteAllByMemberId(200L)
                 order.verify(noticeReadRepository).deleteAllByMemberId(200L)
                 order.verify(memberRepository).delete(member)
@@ -153,23 +176,13 @@ class MemberServiceTests : BehaviorSpec({
                 verify(memberRepository).delete(admin)
             }
         }
-        When("투표 중인 일정에 투표 기록이 있는 ADMIN이 요청하면") {
-            Then("422 UNPROCESSABLE_ENTITY 예외가 발생하고 투표 기록과 구성원 정보는 유지된다") {
-                `when`(voteRepository.existsByMemberIdAndScheduleStatus(100L, ScheduleStatus.VOTING)).thenReturn(true)
-
-                shouldThrow<ApiException> {
-                    memberService.leaveMeeting(meetingId, adminUserId)
-                }.errorCode shouldBe ErrorCode.UNPROCESSABLE_ENTITY
-                verify(voteRepository, never()).deleteAllByMemberId(anyLong())
-                verify(memberRepository, never()).delete(any(Member::class.java))
-            }
-        }
         When("OWNER가 요청하면") {
-            Then("422 UNPROCESSABLE_ENTITY 예외가 발생하고 구성원 정보와 투표 응답·출석·공지 읽음 기록은 유지된다") {
+            Then("422 UNPROCESSABLE_ENTITY 예외가 발생하고 구성원 정보와 투표 선택·제출, 출석, 공지 읽음 기록은 유지된다") {
                 shouldThrow<ApiException> {
                     memberService.leaveMeeting(meetingId, ownerUserId)
                 }.errorCode shouldBe ErrorCode.UNPROCESSABLE_ENTITY
-                verify(voteRepository, never()).deleteAllByMemberId(anyLong())
+                verify(voteSelectionRepository, never()).deleteAllByMemberId(anyLong())
+                verify(voteSubmissionRepository, never()).deleteAllByMemberId(anyLong())
                 verify(attendanceRepository, never()).deleteAllByMemberId(anyLong())
                 verify(noticeReadRepository, never()).deleteAllByMemberId(anyLong())
                 verify(memberRepository, never()).delete(any(Member::class.java))
