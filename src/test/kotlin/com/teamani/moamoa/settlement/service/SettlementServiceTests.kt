@@ -451,6 +451,17 @@ class SettlementServiceTests : BehaviorSpec({
             }
         }
 
+        When("납부 대상이 아닌 메인 관리자(OWNER)가 조회하면") {
+            `when`(memberService.validateMember(1L, 107L))
+                .thenReturn(Member(id = 7L, meetingId = 1L, userId = 107L, role = MemberRole.OWNER))
+            val response = settlementService.getSettlement(1L, 107L, 40L)
+
+            Then("내 납부 정보는 null이고 구성원별 납부 목록을 반환한다") {
+                response.myPayment.shouldBeNull()
+                response.payments.shouldNotBeNull().map { it.memberId } shouldBe listOf(1L, 5L, 9L, 8001L, 9001L)
+            }
+        }
+
         When("일반 구성원(MEMBER)이 조회하면") {
             `when`(memberService.validateMember(1L, 105L))
                 .thenReturn(Member(id = 5L, meetingId = 1L, userId = 105L, role = MemberRole.MEMBER))
