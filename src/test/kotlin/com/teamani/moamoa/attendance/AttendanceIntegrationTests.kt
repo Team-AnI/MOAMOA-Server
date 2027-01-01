@@ -261,7 +261,7 @@ class AttendanceIntegrationTests : BehaviorSpec() {
                         content = """{"attendances":[{"memberId":$checkedMemberId,"status":"ABSENT"}]}"""
                     }.andExpect {
                         status { isForbidden() }
-                        jsonPath("$.error.code") { value("FORBIDDEN") }
+                        jsonPath("$.error.code") { value(40312) }
                     }
 
                     attendancesOf(scheduleId).map { it.memberId to it.status } shouldContainExactly
@@ -339,11 +339,11 @@ class AttendanceIntegrationTests : BehaviorSpec() {
                         content = body
                     }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                     mockMvc.get("/v1/meetings/$meetingId/schedules/$scheduleId/attendances").andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                     mockMvc.patch("/v1/meetings/$meetingId/schedules/$scheduleId/attendances") {
                         header(HttpHeaders.AUTHORIZATION, bearer(OTHER_USER_ID))
@@ -351,7 +351,7 @@ class AttendanceIntegrationTests : BehaviorSpec() {
                         content = body
                     }.andExpect {
                         status { isForbidden() }
-                        jsonPath("$.error.code") { value("FORBIDDEN") }
+                        jsonPath("$.error.code") { value(40312) }
                     }
                     attendancesOf(scheduleId) shouldBe emptyList()
 

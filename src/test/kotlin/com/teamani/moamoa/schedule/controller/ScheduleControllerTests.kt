@@ -530,7 +530,7 @@ class ScheduleControllerTests : BehaviorSpec({
                 Then("401 Unauthorized와 UNAUTHORIZED 공통 에러 응답을 반환한다") {
                     resultActions
                         .andExpect(status().isUnauthorized)
-                        .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
+                        .andExpect(jsonPath("$.error.code").value(40101))
                 }
             }
         }
@@ -538,7 +538,7 @@ class ScheduleControllerTests : BehaviorSpec({
 
     Given("모임 관리자(ADMIN)가 아닌 사용자의 일정 삭제 요청이 주어졌을 때") {
         `when`(scheduleService.deleteSchedule(1L, MEMBER_USER_ID, 20L))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
         When("삭제 API를 호출하면") {
             val resultActions = mockMvc.perform(
@@ -548,7 +548,7 @@ class ScheduleControllerTests : BehaviorSpec({
             Then("토큰의 사용자 기준으로 권한을 확인해 403 Forbidden과 FORBIDDEN 공통 에러 응답을 반환한다") {
                 resultActions
                     .andExpect(status().isForbidden)
-                    .andExpect(jsonPath("$.error.code").value("FORBIDDEN"))
+                    .andExpect(jsonPath("$.error.code").value(40312))
             }
         }
     }

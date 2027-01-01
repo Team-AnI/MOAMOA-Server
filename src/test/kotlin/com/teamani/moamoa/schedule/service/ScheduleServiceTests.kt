@@ -448,7 +448,7 @@ class ScheduleServiceTests : BehaviorSpec({
         val meetingId = 1L
         val memberUserId = 2L
         `when`(memberService.validateAdmin(meetingId, memberUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
         val createRequest = ScheduleCreateRequest(
             title = "10월 정기 러닝",
             startAt = OffsetDateTime.now().plusDays(1)
@@ -465,7 +465,7 @@ class ScheduleServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 일정을 조회·저장·삭제하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     verify(memberService).validateAdmin(meetingId, memberUserId)
                     verifyNoInteractions(
                         scheduleRepository,
@@ -484,7 +484,7 @@ class ScheduleServiceTests : BehaviorSpec({
         val meetingId = 1L
         val outsiderUserId = 3L
         `when`(memberService.validateMember(meetingId, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
         listOf<Pair<String, () -> Any>>(
             "getSchedules" to {
@@ -496,7 +496,7 @@ class ScheduleServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 일정을 조회하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     verify(memberService).validateMember(meetingId, outsiderUserId)
                     verifyNoInteractions(scheduleRepository)
                 }
@@ -508,9 +508,9 @@ class ScheduleServiceTests : BehaviorSpec({
         val meetingId = 1L
         val outsiderUserId = 4L
         `when`(memberService.validateAdmin(meetingId, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
         `when`(memberService.validateMember(meetingId, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
         When("종료 일시가 시작 일시보다 이전인 일정을 생성하면") {
             val exception = shouldThrow<ApiException> {

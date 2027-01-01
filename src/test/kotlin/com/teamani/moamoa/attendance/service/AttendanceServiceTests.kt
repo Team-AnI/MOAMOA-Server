@@ -202,7 +202,7 @@ class AttendanceServiceTests : BehaviorSpec({
 
                 shouldThrow<ApiException> {
                     attendanceService.updateAttendances(meetingId, memberUserId, scheduleId, request(200L to "PRESENT"))
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                 verify(attendanceRepository, never()).findAllByScheduleId(anyLong())
                 verify(attendanceRepository, never()).saveAllAndFlush(anyList<Attendance>())
             }
@@ -213,7 +213,7 @@ class AttendanceServiceTests : BehaviorSpec({
 
                 shouldThrow<ApiException> {
                     attendanceService.updateAttendances(meetingId, outsiderUserId, scheduleId, request(200L to "PRESENT"))
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
         When("모임이 없으면") {
@@ -389,7 +389,7 @@ class AttendanceServiceTests : BehaviorSpec({
 
                 shouldThrow<ApiException> {
                     attendanceService.getAttendances(meetingId, outsiderUserId, scheduleId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
         When("모임이 없으면") {

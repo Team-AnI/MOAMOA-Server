@@ -414,7 +414,7 @@ class RegularDuesServiceTests : BehaviorSpec({
     Given("모임 관리자(ADMIN)가 아닌 사용자가 정기 회비 등록·수정·삭제를 요청할 때") {
         val memberUserId = 2L
         `when`(memberService.validateAdmin(1L, memberUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
         listOf<Pair<String, () -> Any>>(
             "createRegularDues" to { regularDuesService.createRegularDues(1L, memberUserId, createRequest()) },
@@ -427,7 +427,7 @@ class RegularDuesServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 정기 회비를 조회·저장·삭제하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     verify(memberService).validateAdmin(1L, memberUserId)
                     verifyNoInteractions(regularDuesRepository, settlementRepository)
                 }
@@ -438,7 +438,7 @@ class RegularDuesServiceTests : BehaviorSpec({
     Given("권한이 없는 사용자가 잘못된 반복 주기·지정일 조합으로 정기 회비 수정을 요청할 때") {
         val memberUserId = 2L
         // 앞 테스트에서 이미 예외를 던지도록 stub했으므로 호출 없이 다시 지정
-        doThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+        doThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
             .`when`(memberService).validateAdmin(1L, memberUserId)
 
         When("주기와 지정일을 함께 보내면 (WEEKLY / 32)") {
@@ -460,13 +460,13 @@ class RegularDuesServiceTests : BehaviorSpec({
     Given("모임 구성원이 아닌 사용자가 정기 회비 목록을 요청할 때") {
         val outsiderUserId = 3L
         `when`(memberService.validateMember(1L, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
         When("getRegularDuesList 메서드를 호출하면") {
             val exception = shouldThrow<ApiException> { regularDuesService.getRegularDuesList(1L, outsiderUserId) }
 
             Then("FORBIDDEN 예외가 발생하고 정기 회비를 조회하지 않는다") {
-                exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                exception.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                 verifyNoInteractions(regularDuesRepository)
             }
         }
@@ -475,7 +475,7 @@ class RegularDuesServiceTests : BehaviorSpec({
     Given("권한이 없는 사용자가 요청만으로 잘못된 정기 회비 요청을 보낼 때") {
         val outsiderUserId = 4L
         `when`(memberService.validateAdmin(1L, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
         listOf<Pair<String, () -> Any>>(
             "반복 주기에 맞지 않는 지정일로 등록하면" to {

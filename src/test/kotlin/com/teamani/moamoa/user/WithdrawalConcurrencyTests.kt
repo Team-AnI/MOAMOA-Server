@@ -190,7 +190,7 @@ class WithdrawalConcurrencyTests : BehaviorSpec() {
                         pause.release()
 
                         withdraw.get(10, TimeUnit.SECONDS).shouldBeNull()
-                        (login.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.UNAUTHORIZED
+                        (login.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.LOGIN_FAILED
                         (refresh.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.UNAUTHORIZED
                     } finally {
                         pause.release()

@@ -217,7 +217,7 @@ class SettlementService(
 
         val settlement = lockSettlement(meetingId, settlementId)
         val payment = settlementMemberRepository.findBySettlementIdAndMemberId(settlementId, memberId)
-            ?: throw ApiException(ErrorCode.FORBIDDEN, "정산 대상 구성원만 납부 완료를 제출할 수 있습니다.")
+            ?: throw ApiException(ErrorCode.NOT_SETTLEMENT_TARGET)
         requireNotCanceled(settlement)
         if (payment.status != PaymentStatus.UNPAID) {
             throw ApiException(ErrorCode.CONFLICT, "이미 납부 완료를 제출했거나 완납한 정산입니다.")

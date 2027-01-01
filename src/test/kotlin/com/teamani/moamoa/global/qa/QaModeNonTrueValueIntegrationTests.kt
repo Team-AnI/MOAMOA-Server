@@ -43,7 +43,7 @@ class QaModeNonTrueValueIntegrationTests : BehaviorSpec() {
                 Then("QA 모드가 꺼진 것으로 처리되어 401 UNAUTHORIZED를 응답한다") {
                     mockMvc.get("/v1/me") { header(QaUsers.HEADER, "1") }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                 }
             }

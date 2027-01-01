@@ -89,7 +89,7 @@ class MemberServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     memberService.validateMember(meetingId, outsiderUserId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
             }
         }
         When("모임 구성원이면") {
@@ -104,7 +104,7 @@ class MemberServiceTests : BehaviorSpec({
             Then("403 FORBIDDEN 예외가 발생한다") {
                 shouldThrow<ApiException> {
                     memberService.validateAdmin(meetingId, memberUserId)
-                }.errorCode shouldBe ErrorCode.FORBIDDEN
+                }.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
             }
         }
         When("구성원이 ADMIN이면") {

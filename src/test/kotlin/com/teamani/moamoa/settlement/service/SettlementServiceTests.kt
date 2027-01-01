@@ -516,7 +516,7 @@ class SettlementServiceTests : BehaviorSpec({
             val exception = shouldThrow<ApiException> { settlementService.submitPayment(1L, 1L, 40L) }
 
             Then("FORBIDDEN 예외가 발생한다") {
-                exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                exception.errorCode shouldBe ErrorCode.NOT_SETTLEMENT_TARGET
             }
         }
     }
@@ -714,7 +714,7 @@ class SettlementServiceTests : BehaviorSpec({
     Given("모임 관리자(ADMIN)가 아닌 사용자가 정산 생성·납부 승인·반려를 요청할 때") {
         val memberUserId = 2L
         `when`(memberService.validateAdmin(1L, memberUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
         val createRequest = SettlementCreateRequest(
             title = "10월 정기 모임 식비",
             totalAmount = 10000,
@@ -734,7 +734,7 @@ class SettlementServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 정산·납부 항목을 조회·저장하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     verify(memberService).validateAdmin(1L, memberUserId)
                     verifyNoInteractions(settlementRepository, settlementMemberRepository, noticeService)
                 }
@@ -745,7 +745,7 @@ class SettlementServiceTests : BehaviorSpec({
     Given("모임 구성원이 아닌 사용자가 정산 목록·상세 조회와 납부 완료 제출을 요청할 때") {
         val outsiderUserId = 3L
         `when`(memberService.validateMember(1L, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
         listOf<Pair<String, () -> Any>>(
             "getSettlements" to { settlementService.getSettlements(1L, outsiderUserId) },
@@ -756,7 +756,7 @@ class SettlementServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 정산·납부 항목을 조회하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     verify(memberService).validateMember(1L, outsiderUserId)
                     verifyNoInteractions(settlementRepository, settlementMemberRepository)
                 }
@@ -767,7 +767,7 @@ class SettlementServiceTests : BehaviorSpec({
     Given("권한이 없는 사용자가 요청만으로 잘못된 정산 생성 요청을 보낼 때") {
         val outsiderUserId = 4L
         `when`(memberService.validateAdmin(1L, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
         val request = SettlementCreateRequest(
             title = "10월 정기 모임 식비",
             totalAmount = 10000,
@@ -1013,7 +1013,7 @@ class SettlementServiceTests : BehaviorSpec({
     }
 
     Given("관리자가 아닌 사용자가 정산 취소·환불을 요청할 때") {
-        `when`(memberService.validateAdmin(1L, 6L)).thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+        `when`(memberService.validateAdmin(1L, 6L)).thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
         listOf<Pair<String, () -> Any>>(
             "cancelSettlement" to { settlementService.cancelSettlement(1L, 6L, 50L, null) },
@@ -1023,7 +1023,7 @@ class SettlementServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("403 FORBIDDEN이고 정산을 조회하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     verifyNoInteractions(settlementRepository, settlementMemberRepository, noticeService)
                 }
             }

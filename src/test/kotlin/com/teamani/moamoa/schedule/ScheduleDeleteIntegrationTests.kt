@@ -154,7 +154,7 @@ class ScheduleDeleteIntegrationTests : BehaviorSpec() {
                 }
 
                 Then("403 FORBIDDEN이고 일정과 출석·투표 기록이 그대로 남는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     scheduleRepository.findById(scheduleId).isPresent shouldBe true
                     attendanceRepository.findAllByScheduleId(scheduleId).size shouldBe 1
                     voteRecordCounts(scheduleId, candidateId) shouldBe listOf(1, 1, 1)

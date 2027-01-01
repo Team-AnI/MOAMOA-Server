@@ -126,7 +126,7 @@ class WithdrawalIntegrationTests : BehaviorSpec() {
                     // 정산·납부 기록은 남음
                     settlementMemberRepository.findBySettlementIdAndMemberId(submitted, userMemberId)?.status shouldBe PaymentStatus.PENDING
 
-                    errorOf { authService.login(LoginRequest(email = user.email, password = PASSWORD)) } shouldBe ErrorCode.UNAUTHORIZED
+                    errorOf { authService.login(LoginRequest(email = user.email, password = PASSWORD)) } shouldBe ErrorCode.LOGIN_FAILED
                     errorOf { authService.refresh(TokenRefreshRequest(refreshToken = user.refreshToken)) } shouldBe ErrorCode.UNAUTHORIZED
                     errorOf { userService.signUp(signUpRequest(user.email)) } shouldBe ErrorCode.CONFLICT
                 }

@@ -65,7 +65,7 @@ class AuthServiceTests : BehaviorSpec({
                     authService.login(LoginRequest(email = "moa@example.com", password = "wrong-password"))
                 }
 
-                exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 verify(tokenService, never()).issueTokens(anyLong())
             }
         }
@@ -76,7 +76,7 @@ class AuthServiceTests : BehaviorSpec({
                     authService.login(LoginRequest(email = "none@example.com", password = "moamoa1234"))
                 }
 
-                exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 exception.message shouldBe "이메일 또는 비밀번호가 올바르지 않습니다."
                 verify(tokenService, never()).issueTokens(anyLong())
             }
@@ -91,7 +91,7 @@ class AuthServiceTests : BehaviorSpec({
                     authService.login(LoginRequest(email = "moa@example.com", password = "moamoa1234"))
                 }
 
-                exception.errorCode shouldBe ErrorCode.UNAUTHORIZED
+                exception.errorCode shouldBe ErrorCode.LOGIN_FAILED
                 verify(tokenService, never()).issueTokens(anyLong())
             }
         }

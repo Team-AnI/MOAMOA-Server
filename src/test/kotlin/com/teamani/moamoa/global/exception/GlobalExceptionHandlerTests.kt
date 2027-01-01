@@ -62,6 +62,25 @@ class GlobalExceptionHandlerTests : BehaviorSpec() {
                     }
                 }
             }
+            When("정수 코드를 사용하면") {
+                Then("code를 숫자로 응답하고 displayType을 포함한다") {
+                    mockMvc.get("/test/not-member").andExpect {
+                        expectError(403, 40311)
+                        jsonPath("$.error.code") { isNumber() }
+                        jsonPath("$.error.message") { value("모임 구성원만 요청할 수 있습니다.") }
+                        jsonPath("$.error.displayType") { value("DIALOG") }
+                    }
+                }
+            }
+            When("문자열 코드를 사용하면") {
+                Then("code를 문자열로 응답하고 displayType은 생략한다") {
+                    mockMvc.get("/test/not-found").andExpect {
+                        expectError(404, "NOT_FOUND")
+                        jsonPath("$.error.code") { isString() }
+                        jsonPath("$.error.displayType") { doesNotExist() }
+                    }
+                }
+            }
             When("메시지를 지정하면") {
                 Then("지정한 메시지로 응답한다") {
                     mockMvc.get("/test/conflict").andExpect {
@@ -220,7 +239,7 @@ class GlobalExceptionHandlerTests : BehaviorSpec() {
     }
 
     // 실패 응답 공통 형식 검증 (가이드 §8 검증 체크리스트)
-    private fun MockMvcResultMatchersDsl.expectError(httpStatus: Int, code: String) {
+    private fun MockMvcResultMatchersDsl.expectError(httpStatus: Int, code: Any) {
         status { isEqualTo(httpStatus) }
         jsonPath("$.success") { value(false) }
         jsonPath("$.data") { value(null as Any?) }
@@ -253,6 +272,9 @@ class ExceptionTestController {
 
     @GetMapping("/test/not-found")
     fun notFound(): CommonResponse<TestData> = throw ApiException(ErrorCode.NOT_FOUND)
+
+    @GetMapping("/test/not-member")
+    fun notMember(): CommonResponse<TestData> = throw ApiException(ErrorCode.NOT_MEETING_MEMBER)
 
     @GetMapping("/test/conflict")
     fun conflict(): CommonResponse<TestData> = throw ApiException(ErrorCode.CONFLICT, "이미 가입한 모임입니다.")

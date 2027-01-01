@@ -326,14 +326,14 @@ class VoteIntegrationTests : BehaviorSpec() {
                         content = """{"title":"12월 정기 모임","voteDeadlineAt":"$deadline","meetingTimes":["$secondTime"]}"""
                     }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                     mockMvc.put("/v1/meetings/$meetingId/schedules/$scheduleId/votes/me") {
                         contentType = MediaType.APPLICATION_JSON
                         content = """{"meetingTimes":["$firstTime"]}"""
                     }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
 
                     scheduleRepository.findAll().filter { it.meetingId == meetingId }.map { it.id } shouldContainExactly

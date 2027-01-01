@@ -429,7 +429,7 @@ class NoticeServiceTests : BehaviorSpec({
         val meetingId = 1L
         val memberUserId = 2L
         `when`(memberService.validateAdmin(meetingId, memberUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 관리자만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_ADMIN))
 
         listOf<Pair<String, () -> Any>>(
             "createNotice" to { service.createNotice(meetingId, memberUserId, NoticeCreateRequest(title = "공지", content = "내용")) },
@@ -440,7 +440,7 @@ class NoticeServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 공지를 조회·저장·삭제하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_ADMIN
                     verify(memberService).validateAdmin(meetingId, memberUserId)
                     verifyNoInteractions(repository)
                     verify(noticeReadRepository, never()).save(any(NoticeRead::class.java))
@@ -457,7 +457,7 @@ class NoticeServiceTests : BehaviorSpec({
         val meetingId = 1L
         val outsiderUserId = 3L
         `when`(memberService.validateMember(meetingId, outsiderUserId))
-            .thenThrow(ApiException(ErrorCode.FORBIDDEN, "모임 구성원만 요청할 수 있습니다."))
+            .thenThrow(ApiException(ErrorCode.NOT_MEETING_MEMBER))
 
         listOf<Pair<String, () -> Any>>(
             "getNotices" to { service.getNotices(meetingId, 0, 20, outsiderUserId) },
@@ -467,7 +467,7 @@ class NoticeServiceTests : BehaviorSpec({
                 val exception = shouldThrow<ApiException> { call() }
 
                 Then("FORBIDDEN 예외가 발생하고 공지를 조회하지 않는다") {
-                    exception.errorCode shouldBe ErrorCode.FORBIDDEN
+                    exception.errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     verify(memberService).validateMember(meetingId, outsiderUserId)
                     verifyNoInteractions(repository)
                 }

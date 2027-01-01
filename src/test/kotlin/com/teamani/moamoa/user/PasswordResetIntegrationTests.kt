@@ -269,7 +269,7 @@ class PasswordResetIntegrationTests : BehaviorSpec() {
                 Then("재발급과 이전 비밀번호 로그인은 재설정이 끝난 뒤 처리되어 401이고, 리프레시 토큰은 남지 않는다") {
                     results[0] shouldBe null
                     (results[1] as ApiException).errorCode shouldBe ErrorCode.UNAUTHORIZED
-                    (results[2] as ApiException).errorCode shouldBe ErrorCode.UNAUTHORIZED
+                    (results[2] as ApiException).errorCode shouldBe ErrorCode.LOGIN_FAILED
                     refreshTokenRepository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).size shouldBe 0
                 }
             }

@@ -129,7 +129,7 @@ class QaModeIntegrationTests : BehaviorSpec() {
                             header(QaUsers.HEADER, "3")
                         }.andExpect {
                             status { isUnauthorized() }
-                            jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                            jsonPath("$.error.code") { value(40101) }
                         }
                     }
                 }
@@ -186,7 +186,7 @@ class QaModeIntegrationTests : BehaviorSpec() {
                         content = """{"name":"이름 변경"}"""
                     }.andExpect {
                         status { isForbidden() }
-                        jsonPath("$.error.code") { value("FORBIDDEN") }
+                        jsonPath("$.error.code") { value(40312) }
                     }
 
                     mockMvc.patch("/v1/meetings/$meetingId") {

@@ -277,7 +277,7 @@ class VoteConcurrencyTests : BehaviorSpec() {
                         pause.release()
 
                         leave.get(10, TimeUnit.SECONDS).shouldBeNull()
-                        (submit.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.FORBIDDEN
+                        (submit.get(10, TimeUnit.SECONDS) as ApiException).errorCode shouldBe ErrorCode.NOT_MEETING_MEMBER
                     } finally {
                         pause.release()
                         executor.shutdownNow()

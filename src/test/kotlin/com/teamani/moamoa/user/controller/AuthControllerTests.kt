@@ -66,7 +66,7 @@ class AuthControllerTests : BehaviorSpec() {
             When("이메일 또는 비밀번호가 틀리면") {
                 Then("401 Unauthorized와 UNAUTHORIZED 공통 오류 응답을 반환한다") {
                     `when`(authService.login(request))
-                        .thenThrow(ApiException(ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."))
+                        .thenThrow(ApiException(ErrorCode.LOGIN_FAILED))
 
                     mockMvc.post("/v1/auth/login") {
                         contentType = MediaType.APPLICATION_JSON
@@ -74,7 +74,7 @@ class AuthControllerTests : BehaviorSpec() {
                     }.andExpect {
                         status { isUnauthorized() }
                         jsonPath("$.success") { value(false) }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40171) }
                     }
                 }
             }
@@ -149,7 +149,7 @@ class AuthControllerTests : BehaviorSpec() {
                         content = """{ "refreshToken": "refresh" }"""
                     }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
 
                     verify(authService, never()).logout(anyLong(), any(LogoutRequest::class.java) ?: LogoutRequest(refreshToken = "refresh"))

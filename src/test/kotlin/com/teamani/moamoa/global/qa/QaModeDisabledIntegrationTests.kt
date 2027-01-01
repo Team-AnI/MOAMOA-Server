@@ -31,7 +31,7 @@ class QaModeDisabledIntegrationTests : BehaviorSpec() {
                 Then("기존과 같이 401 UNAUTHORIZED를 응답한다") {
                     mockMvc.get("/v1/me") { header(QaUsers.HEADER, "1") }.andExpect {
                         status { isUnauthorized() }
-                        jsonPath("$.error.code") { value("UNAUTHORIZED") }
+                        jsonPath("$.error.code") { value(40101) }
                     }
                 }
             }
