@@ -117,6 +117,20 @@ class NoticePinIntegrationTests : BehaviorSpec() {
                 }
             }
 
+            When("메인 관리자(OWNER)가 공지를 고정하고 해제하면") {
+                Then("둘 다 성공한다") {
+                    val group = savedGroup()
+                    memberRepository.save(Member(meetingId = group.meetingId, userId = OWNER_USER_ID, role = MemberRole.OWNER))
+                    val first = createdNotice(group)
+
+                    noticeService.pinNotice(group.meetingId, first, OWNER_USER_ID).isPinned shouldBe true
+                    pinnedAt(first).shouldNotBeNull()
+
+                    noticeService.unpinNotice(group.meetingId, first, OWNER_USER_ID).isPinned shouldBe false
+                    pinnedAt(first).shouldBeNull()
+                }
+            }
+
             When("일반 구성원이 고정·해제를 요청하면") {
                 Then("403이고 고정 상태는 바뀌지 않는다") {
                     val group = savedGroup()
@@ -304,6 +318,7 @@ class NoticePinIntegrationTests : BehaviorSpec() {
         private const val ADMIN_USER_ID = 9811L
         private const val SUB_ADMIN_USER_ID = 9812L
         private const val MEMBER_USER_ID = 9813L
+        private const val OWNER_USER_ID = 9814L
         private const val NO_NOTICE_ID = 999_999L
     }
 }

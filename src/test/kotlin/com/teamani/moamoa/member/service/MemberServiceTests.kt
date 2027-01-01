@@ -58,6 +58,8 @@ class MemberServiceTests : BehaviorSpec({
     val outsiderUserId = 30L
     val admin = Member(meetingId = meetingId, userId = adminUserId, role = MemberRole.ADMIN, id = 100L)
     val member = Member(meetingId = meetingId, userId = memberUserId, role = MemberRole.MEMBER, id = 200L)
+    val ownerUserId = 40L
+    val owner = Member(meetingId = meetingId, userId = ownerUserId, role = MemberRole.OWNER, id = 400L)
 
     beforeTest {
         reset(
@@ -71,8 +73,10 @@ class MemberServiceTests : BehaviorSpec({
         `when`(meetingRepository.existsByIdAndEndedAtIsNull(meetingId)).thenReturn(true)
         `when`(memberRepository.findByMeetingIdAndUserId(meetingId, adminUserId)).thenReturn(admin)
         `when`(memberRepository.findByMeetingIdAndUserId(meetingId, memberUserId)).thenReturn(member)
+        `when`(memberRepository.findByMeetingIdAndUserId(meetingId, ownerUserId)).thenReturn(owner)
         `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, adminUserId)).thenReturn(admin)
         `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, memberUserId)).thenReturn(member)
+        `when`(memberRepository.findByMeetingIdAndUserIdForUpdate(meetingId, ownerUserId)).thenReturn(owner)
     }
 
     Given("모임 구성원 권한을 검증할 때") {
@@ -110,6 +114,12 @@ class MemberServiceTests : BehaviorSpec({
         When("구성원이 ADMIN이면") {
             Then("구성원 정보를 반환한다") {
                 memberService.validateAdmin(meetingId, adminUserId) shouldBe admin
+            }
+        }
+        When("구성원이 OWNER이면") {
+            Then("잠금 조회 여부와 관계없이 구성원 정보를 반환한다") {
+                memberService.validateAdmin(meetingId, ownerUserId) shouldBe owner
+                memberService.validateAdminForUpdate(meetingId, ownerUserId) shouldBe owner
             }
         }
     }
@@ -160,10 +170,16 @@ class MemberServiceTests : BehaviorSpec({
                 order.verify(memberRepository).delete(member)
             }
         }
-        When("ADMIN이 요청하면") {
+        When("ADMIN(부관리자)이 요청하면") {
+            Then("구성원 정보를 삭제하고 meetingId를 반환한다") {
+                memberService.leaveMeeting(meetingId, adminUserId).meetingId shouldBe meetingId
+                verify(memberRepository).delete(admin)
+            }
+        }
+        When("OWNER가 요청하면") {
             Then("422 UNPROCESSABLE_ENTITY 예외가 발생하고 구성원 정보와 투표 선택·제출, 출석, 공지 읽음 기록은 유지된다") {
                 shouldThrow<ApiException> {
-                    memberService.leaveMeeting(meetingId, adminUserId)
+                    memberService.leaveMeeting(meetingId, ownerUserId)
                 }.errorCode shouldBe ErrorCode.UNPROCESSABLE_ENTITY
                 verify(voteSelectionRepository, never()).deleteAllByMemberId(anyLong())
                 verify(voteSubmissionRepository, never()).deleteAllByMemberId(anyLong())
